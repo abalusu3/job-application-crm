@@ -4,10 +4,11 @@ import { api, confirmUnapply, daysSince, today } from "./api.ts";
 import { Board } from "./Board.tsx";
 import { Companies } from "./Companies.tsx";
 import { NewMatches } from "./Matches.tsx";
+import { Resume } from "./Resume.tsx";
 import { Detail } from "./Detail.tsx";
 import { NewJobDialog } from "./NewJob.tsx";
 
-const VIEWS = { board: "Board", matches: "New matches", companies: "Companies" } as const;
+const VIEWS = { board: "Board", matches: "New matches", companies: "Companies", resume: "Resume" } as const;
 
 export function App() {
   const [view, setView] = useState<keyof typeof VIEWS>("board");
@@ -132,6 +133,7 @@ export function App() {
         />
       )}
       {view === "companies" && <Companies onChanged={loadMatches} />}
+      {view === "resume" && <Resume />}
 
       {adding && (
         <NewJobDialog

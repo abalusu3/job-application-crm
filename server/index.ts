@@ -1,12 +1,9 @@
-import { fileURLToPath } from "node:url";
 import { createApp } from "./app.ts";
 import { fetchUrl } from "./boards.ts";
-import { openDb } from "./db.ts";
+import { dbPath, openDb } from "./db.ts";
 import { check, staleCompanies } from "./discovery.ts";
 
-const dbPath = process.env.DB_PATH ?? fileURLToPath(new URL("../data/jobtrack.db", import.meta.url));
-
-const db = openDb(dbPath);
+const db = openDb(dbPath());
 
 // While the app runs, check any company not looked at in the last day.
 const checkStale = () => check(db, fetchUrl, () => staleCompanies(db)).catch(console.error);
