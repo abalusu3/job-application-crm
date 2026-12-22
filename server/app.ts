@@ -25,6 +25,19 @@ import {
   saveFilters,
   saveMatch,
 } from "./discovery.ts";
+import { extractText, getDocumentProxy } from "unpdf";
+import { resumePdf } from "./pdf.ts";
+import {
+  approveTailoring,
+  confirmProfile,
+  getProfile,
+  getTailoring,
+  listTailorings,
+  queueJobs,
+  saveResume,
+  unlockProfile,
+  UserError,
+} from "./tailoring.ts";
 
 const FIELDS = ["company", "role", "location", "salary", "source", "link", "description", "deadline"] as const;
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost"]);
@@ -218,7 +231,67 @@ export function createApp(db: Db, get: Fetcher = fetchUrl) {
     res.status(204).end();
   });
 
+  app.get("/api/profile", (_req, res) => {
+    const { resumeText, ...state } = getProfile(db);
+    res.json(state);
+  });
+
+  app.put("/api/profile", (req, res) => {
+    confirmProfile(db, req.body);
+    res.status(204).end();
+  });
+
+  app.post("/api/profile/unlock", (req, res) => {
+    if (!req.is("application/json")) return fail(res, 415, "Send JSON");
+    unlockProfile(db);
+    res.status(204).end();
+  });
+
+  app.put("/api/profile/resume", express.raw({ type: "application/pdf", limit: "5mb" }), async (req, res) => {
+    if (!Buffer.isBuffer(req.body) || req.body.subarray(0, 5).toString() !== "%PDF-") return fail(res, 400, "Upload a PDF file");
+    let content: string;
+    try {
+      content = (await extractText(await getDocumentProxy(new Uint8Array(req.body)), { mergePages: false })).text.join("\n").trim();
+    } catch {
+      return fail(res, 400, "Couldn't read that PDF");
+    }
+    if (!content) return fail(res, 400, "That PDF has no readable text. Scanned images aren't supported.");
+    saveResume(db, text(req.query.name) || "resume.pdf", content);
+    res.status(204).end();
+  });
+
+  app.get("/api/tailorings", (_req, res) => {
+    res.json(listTailorings(db));
+  });
+
+  app.post("/api/tailorings", (req, res) => {
+    const { jobIds, request } = bodyOf(req);
+    if (!Array.isArray(jobIds) || !jobIds.every(Number.isInteger)) return fail(res, 400, "Pick at least one job");
+    queueJobs(db, jobIds as number[], text(request).slice(0, 500));
+    res.status(204).end();
+  });
+
+  app.get("/api/tailorings/:id", (req, res) => {
+    const tailoring = getTailoring(db, Number(req.params.id));
+    if (!tailoring) return fail(res, 404, "That job isn't queued");
+    res.json(tailoring);
+  });
+
+  app.post("/api/tailorings/:id/approve", (req, res) => {
+    if (!req.is("application/json")) return fail(res, 415, "Send JSON");
+    approveTailoring(db, Number(req.params.id));
+    res.status(204).end();
+  });
+
+  app.get("/api/tailorings/:id/pdf", async (req, res) => {
+    const tailoring = getTailoring(db, Number(req.params.id));
+    if (!tailoring?.content) return fail(res, 404, "No tailored resume for that job yet");
+    const pdf = await resumePdf(getProfile(db).profile, tailoring.content);
+    res.type("application/pdf").set("Content-Disposition", 'inline; filename="resume.pdf"').send(pdf);
+  });
+
   const onError: ErrorRequestHandler = (err, _req, res, _next) => {
+    if (err instanceof UserError) return fail(res, 400, err.message);
     console.error(err);
     res.status(err.status ?? 500).json({ error: "Something went wrong" });
   };

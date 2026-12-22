@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   CLOSE_REASONS,
   STAGES,
@@ -127,22 +128,39 @@ const MIGRATIONS = [
   ALTER TABLE postings ADD COLUMN detailed INTEGER NOT NULL DEFAULT 1;
   ALTER TABLE postings ADD COLUMN last_seen TEXT NOT NULL DEFAULT '';
   `,
+  `
+  ALTER TABLE profile ADD COLUMN data TEXT NOT NULL DEFAULT '';
+  ALTER TABLE profile ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE profile ADD COLUMN resume_name TEXT NOT NULL DEFAULT '';
+  ALTER TABLE profile ADD COLUMN resume_text TEXT NOT NULL DEFAULT '';
+  CREATE TABLE tailorings (
+    job_id INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','draft','approved')),
+    content TEXT NOT NULL DEFAULT '',
+    flags TEXT NOT NULL DEFAULT '[]',
+    request TEXT NOT NULL DEFAULT ''
+  );
+  `,
 ];
 
 export type Db = Database.Database;
+
+export const dbPath = () => process.env.DB_PATH ?? fileURLToPath(new URL("../data/jobtrack.db", import.meta.url));
 
 export function openDb(path: string): Db {
   mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path);
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
-  const version = db.pragma("user_version", { simple: true }) as number;
-  MIGRATIONS.slice(version).forEach((sql, i) => {
-    db.transaction(() => {
+  // The app and the MCP server may open the database at once, so take the write
+  // lock before reading which migrations have run.
+  db.transaction(() => {
+    const version = db.pragma("user_version", { simple: true }) as number;
+    MIGRATIONS.slice(version).forEach((sql, i) => {
       db.exec(sql);
       db.pragma(`user_version = ${version + i + 1}`);
-    })();
-  });
+    });
+  }).immediate();
   return db;
 }
 
