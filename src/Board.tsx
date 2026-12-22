@@ -36,6 +36,7 @@ function Card({ job, onOpen }: { job: Job; onOpen: (id: number) => void }) {
         )}
         {job.deadline && job.stage === "saved" && <span className="chip">closes {shortDate(job.deadline)}</span>}
         {job.closeReason && <span className="chip">{job.closeReason}</span>}
+        {job.postingRemoved === 1 && <span className="chip">posting removed</span>}
         {job.contactCount > 0 && (
           <span className="chip">
             {job.contactCount} {job.contactCount === 1 ? "contact" : "contacts"}
