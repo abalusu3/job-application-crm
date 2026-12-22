@@ -1,0 +1,15 @@
+:root { --bg: #f2f4ef; --ink: #111310; --muted: #6b6f68; --card: #fff; font-family: system-ui, sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--ink); }
+main { max-width: 760px; margin: 0 auto; padding: 24px; }
+h1 { font-size: 24px; }
+h1 span, .meta, .count { color: var(--muted); font: 13px ui-monospace, monospace; }
+form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-bottom: 20px; border-bottom: 2px solid var(--ink); }
+label { display: grid; gap: 4px; font-size: 13px; }
+.wide, form p { grid-column: 1 / -1; }
+input, textarea, button { font: inherit; padding: 8px; border: 1px solid var(--ink); background: var(--card); color: inherit; }
+button { cursor: pointer; }
+form button { justify-self: start; background: var(--ink); color: #fff; padding: 8px 18px; }
+form p { margin: 0; color: #c0302b; }
+ul { list-style: none; padding: 0; }
+li { display: flex; justify-content: space-between; align-items: start; gap: 12px; background: var(--card); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); padding: 12px; margin-bottom: 14px; }
+@media (max-width: 520px) { form { grid-template-columns: minmax(0, 1fr); } }
