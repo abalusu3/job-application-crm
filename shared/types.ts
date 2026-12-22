@@ -15,8 +15,39 @@ export interface NewJob {
   deadline?: string;
 }
 
-export interface Job extends Required<NewJob> {
-  id: number;
+export interface Status {
   stage: Stage;
+  appliedOn: string; // YYYY-MM-DD, or "" if not applied
+  closeReason: CloseReason | "";
+  nextStep: string;
+  nextStepDate: string; // YYYY-MM-DD or ""
+  nextStepTime: string; // HH:MM or ""
+}
+
+export interface Job extends Required<NewJob>, Status {
+  id: number;
   createdAt: string;
+  lastActivity: string;
+  contactCount: number;
+}
+
+export type JobUpdate = Partial<NewJob & Status>;
+
+export interface ActivityEvent {
+  id: number;
+  type: string; // "saved", "note" or "stage:<stage>"
+  happenedAt: string;
+  notes: string;
+}
+
+export interface Contact {
+  id: number;
+  name: string;
+  relationship: string;
+}
+
+export interface JobDetail {
+  job: Job;
+  events: ActivityEvent[];
+  contacts: Contact[];
 }

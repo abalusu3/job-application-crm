@@ -1,15 +1,45 @@
-:root { --bg: #f2f4ef; --ink: #111310; --muted: #6b6f68; --card: #fff; font-family: system-ui, sans-serif; }
+:root { --bg: #f2f4ef; --ink: #111310; --muted: #6b6f68; --card: #fff; --line: #d5d8d0; --red: #c0302b; font-family: system-ui, sans-serif; }
 body { margin: 0; background: var(--bg); color: var(--ink); }
-main { max-width: 760px; margin: 0 auto; padding: 24px; }
+h1, h2, h3 { margin: 0; }
 h1 { font-size: 24px; }
-h1 span, .meta, .count { color: var(--muted); font: 13px ui-monospace, monospace; }
-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-bottom: 20px; border-bottom: 2px solid var(--ink); }
-label { display: grid; gap: 4px; font-size: 13px; }
-.wide, form p { grid-column: 1 / -1; }
-input, textarea, button { font: inherit; padding: 8px; border: 1px solid var(--ink); background: var(--card); color: inherit; }
+h3 { font-size: 15px; margin-top: 24px; }
+.meta { color: var(--muted); font: 12px ui-monospace, monospace; }
+input, textarea, select, button { font: inherit; padding: 8px; border: 1px solid var(--ink); background: var(--card); color: inherit; }
 button { cursor: pointer; }
-form button { justify-self: start; background: var(--ink); color: #fff; padding: 8px 18px; }
-form p { margin: 0; color: #c0302b; }
-ul { list-style: none; padding: 0; }
-li { display: flex; justify-content: space-between; align-items: start; gap: 12px; background: var(--card); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); padding: 12px; margin-bottom: 14px; }
-@media (max-width: 520px) { form { grid-template-columns: minmax(0, 1fr); } }
+button.primary { background: var(--ink); color: #fff; padding: 8px 18px; }
+button.danger { color: var(--red); border-color: var(--red); margin-top: 24px; }
+[role="alert"] { color: var(--red); margin: 8px 20px; }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 20px 0; border-bottom: 2px solid var(--ink); }
+.top h1 { margin-right: auto; }
+.stats { width: 100%; display: flex; flex-wrap: wrap; gap: 20px; font: 13px ui-monospace, monospace; color: var(--muted); }
+.stats b { color: var(--ink); }
+
+.board { display: flex; gap: 14px; padding: 20px; overflow-x: auto; align-items: stretch; min-height: calc(100vh - 180px); }
+.column { flex: 1 0 210px; max-width: 320px; background: #ecedea; border: 1px solid var(--line); padding: 10px; }
+.column.over { outline: 2px dashed var(--ink); }
+.column header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.column h2 { font-size: 15px; margin-right: auto; }
+.column header button { padding: 2px 8px; font-size: 12px; }
+.card { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); padding: 10px; margin-bottom: 14px; overflow-wrap: anywhere; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { font: 11px ui-monospace, monospace; border: 1px solid var(--line); padding: 2px 6px; }
+.chip.due { border-color: var(--red); background: var(--red); color: #fff; }
+.grow { flex: 1; }
+.actions { display: flex; align-items: center; gap: 8px; }
+.actions button { padding: 2px 8px; font-size: 12px; }
+.empty { border: 2px dashed var(--line); color: var(--muted); font: 12px ui-monospace, monospace; text-align: center; padding: 20px 4px; }
+
+dialog { width: min(640px, calc(100vw - 32px)); box-sizing: border-box; border: 2px solid var(--ink); background: var(--bg); color: inherit; padding: 20px; }
+dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+.close { float: right; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+label { display: grid; gap: 4px; font-size: 13px; }
+.wide, .grid [role="alert"] { grid-column: 1 / -1; margin-inline: 0; }
+.grid > button { justify-self: start; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+.row input, .row textarea { flex: 1; min-width: 140px; }
+.plain { list-style: none; padding: 0; }
+.plain li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.note { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .grid { grid-template-columns: minmax(0, 1fr); } }
