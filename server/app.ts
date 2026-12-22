@@ -14,6 +14,17 @@ import {
   updateNote,
   type Db,
 } from "./db.ts";
+import { fetchUrl, parseBoardUrl, type Fetcher } from "./boards.ts";
+import {
+  addCompany,
+  check,
+  dismissMatch,
+  getFilters,
+  listCompanies,
+  listMatches,
+  saveFilters,
+  saveMatch,
+} from "./discovery.ts";
 
 const FIELDS = ["company", "role", "location", "salary", "source", "link", "description", "deadline"] as const;
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost"]);
@@ -63,7 +74,7 @@ function parseStatus(input: Body, current: Job): Status | string {
   return { stage, appliedOn, closeReason, nextStep: nextStep.trim(), nextStepDate, nextStepTime } as Status;
 }
 
-export function createApp(db: Db) {
+export function createApp(db: Db, get: Fetcher = fetchUrl) {
   const app = express();
 
   // Only answer requests addressed to this machine (blocks DNS rebinding).
@@ -143,6 +154,67 @@ export function createApp(db: Db) {
 
   app.delete("/api/contacts/:id", (req, res) => {
     if (!deleteContact(db, Number(req.params.id))) return fail(res, 404, "Contact not found");
+    res.status(204).end();
+  });
+
+  app.get("/api/companies", (_req, res) => {
+    res.json(listCompanies(db));
+  });
+
+  app.post("/api/companies", async (req, res) => {
+    const board = parseBoardUrl(text(bodyOf(req).url));
+    if (!board) return fail(res, 400, "Paste a Greenhouse, Lever, Ashby or Workday careers page link");
+    const added = await addCompany(db, text(bodyOf(req).company), board, get);
+    if (typeof added === "string") return fail(res, 400, added);
+    res.status(201).json(added);
+  });
+
+  app.delete("/api/companies/:id", (req, res) => {
+    const { changes } = db.prepare("DELETE FROM watchlist WHERE id = ?").run(Number(req.params.id));
+    if (!changes) return fail(res, 404, "Company not found");
+    res.status(204).end();
+  });
+
+  app.get("/api/filters", (_req, res) => {
+    res.json(getFilters(db));
+  });
+
+  app.put("/api/filters", (req, res) => {
+    const input = bodyOf(req);
+    const words = (value: unknown) =>
+      Array.isArray(value) ? value.map(text).filter(Boolean).slice(0, 50) : [];
+    const minSalary = Number(input.minSalary || 0);
+    if (!Number.isFinite(minSalary) || minSalary < 0) return fail(res, 400, "Minimum salary must be a number");
+    saveFilters(db, {
+      include: words(input.include),
+      exclude: words(input.exclude),
+      locations: words(input.locations),
+      includeRemote: input.includeRemote === true,
+      minSalary,
+    });
+    res.status(204).end();
+  });
+
+  // A body is required so that another website can't trigger a check.
+  app.post("/api/check", async (req, res) => {
+    if (!req.is("application/json")) return fail(res, 415, "Send JSON");
+    res.json(await check(db, get));
+  });
+
+  app.get("/api/matches", (_req, res) => {
+    res.json(listMatches(db));
+  });
+
+  app.post("/api/matches/:id/save", (req, res) => {
+    if (!req.is("application/json")) return fail(res, 415, "Send JSON");
+    const job = saveMatch(db, Number(req.params.id));
+    if (!job) return fail(res, 404, "That match is no longer available");
+    res.status(201).json(job);
+  });
+
+  app.post("/api/matches/:id/dismiss", (req, res) => {
+    if (!req.is("application/json")) return fail(res, 415, "Send JSON");
+    if (!dismissMatch(db, Number(req.params.id))) return fail(res, 404, "That match is no longer available");
     res.status(204).end();
   });
 

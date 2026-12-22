@@ -77,6 +77,56 @@ const MIGRATIONS = [
   ALTER TABLE applications ADD COLUMN next_step_date TEXT NOT NULL DEFAULT '';
   ALTER TABLE applications ADD COLUMN next_step_time TEXT NOT NULL DEFAULT '';
   `,
+  `
+  ALTER TABLE watchlist ADD COLUMN region TEXT NOT NULL DEFAULT '';
+  ALTER TABLE watchlist ADD COLUMN last_checked TEXT NOT NULL DEFAULT '';
+  ALTER TABLE watchlist ADD COLUMN last_error TEXT NOT NULL DEFAULT '';
+  -- Every posting seen. Keyed by board rather than watchlist row, so a dismissal
+  -- survives removing and re-adding a company.
+  CREATE TABLE postings (
+    id INTEGER PRIMARY KEY,
+    job_system TEXT NOT NULL,
+    board_name TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    company TEXT NOT NULL,
+    title TEXT NOT NULL,
+    location TEXT NOT NULL DEFAULT '',
+    workplace TEXT NOT NULL DEFAULT '',
+    salary TEXT NOT NULL DEFAULT '',
+    salary_max INTEGER,
+    salary_checked INTEGER NOT NULL DEFAULT 0,
+    link TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    posted_at TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new','saved','dismissed')),
+    job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
+    gone INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (job_system, board_name, external_id)
+  );
+  CREATE TABLE filters (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    value TEXT NOT NULL
+  );
+  `,
+  `
+  -- Rebuilt to allow 'workday' as a job system.
+  CREATE TABLE watchlist_new (
+    id INTEGER PRIMARY KEY,
+    company TEXT NOT NULL,
+    job_system TEXT NOT NULL CHECK (job_system IN ('greenhouse','lever','ashby','workday')),
+    board_name TEXT NOT NULL,
+    region TEXT NOT NULL DEFAULT '',
+    last_checked TEXT NOT NULL DEFAULT '',
+    last_error TEXT NOT NULL DEFAULT '',
+    UNIQUE (job_system, board_name)
+  );
+  INSERT INTO watchlist_new SELECT id, company, job_system, board_name, region, last_checked, last_error FROM watchlist;
+  DROP TABLE watchlist;
+  ALTER TABLE watchlist_new RENAME TO watchlist;
+  -- 0 while only the address is known and the job's page hasn't been read.
+  ALTER TABLE postings ADD COLUMN detailed INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE postings ADD COLUMN last_seen TEXT NOT NULL DEFAULT '';
+  `,
 ];
 
 export type Db = Database.Database;
@@ -103,7 +153,8 @@ const SELECT_JOBS = `
          COALESCE(a.close_reason, '') AS closeReason,
          a.next_step AS nextStep, a.next_step_date AS nextStepDate, a.next_step_time AS nextStepTime,
          (SELECT MAX(e.happened_at) FROM events e WHERE e.application_id = a.id) AS lastActivity,
-         (SELECT COUNT(*) FROM contacts c WHERE c.job_id = j.id) AS contactCount
+         (SELECT COUNT(*) FROM contacts c WHERE c.job_id = j.id) AS contactCount,
+         EXISTS (SELECT 1 FROM postings p WHERE p.job_id = j.id AND p.gone = 1) AS postingRemoved
   FROM jobs j JOIN applications a ON a.job_id = j.id`;
 
 export function listJobs(db: Db): Job[] {

@@ -29,6 +29,7 @@ export interface Job extends Required<NewJob>, Status {
   createdAt: string;
   lastActivity: string;
   contactCount: number;
+  postingRemoved: number; // 1 if the imported posting left the company's board
 }
 
 export type JobUpdate = Partial<NewJob & Status>;
@@ -50,4 +51,47 @@ export interface JobDetail {
   job: Job;
   events: ActivityEvent[];
   contacts: Contact[];
+}
+
+export const JOB_SYSTEMS = ["greenhouse", "lever", "ashby", "workday"] as const;
+export type JobSystem = (typeof JOB_SYSTEMS)[number];
+
+export interface Company {
+  id: number;
+  company: string;
+  jobSystem: JobSystem;
+  boardName: string;
+  region: "" | "eu";
+  lastChecked: string;
+  lastError: string;
+}
+
+export interface Filters {
+  include: string[]; // title must contain one of these (empty: any title)
+  exclude: string[];
+  locations: string[]; // empty: anywhere
+  includeRemote: boolean; // remote jobs pass the location filter
+  minSalary: number; // annual USD, 0 for none
+}
+
+export interface Match {
+  id: number;
+  company: string;
+  title: string;
+  location: string;
+  workplace: string;
+  salary: string;
+  link: string;
+  postedAt: string;
+}
+
+export interface Matches {
+  total: number; // all matches, even if only some are listed
+  matches: Match[];
+}
+
+export interface CheckResult {
+  checked: number;
+  added: number;
+  failed: number;
 }
