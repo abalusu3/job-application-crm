@@ -1,7 +1,16 @@
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { CLOSE_REASONS, STAGES, type Job, type NewJob } from "../shared/types.ts";
+import {
+  CLOSE_REASONS,
+  STAGES,
+  type ActivityEvent,
+  type Contact,
+  type Job,
+  type JobDetail,
+  type NewJob,
+  type Status,
+} from "../shared/types.ts";
 
 const list = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
 
@@ -63,6 +72,11 @@ const MIGRATIONS = [
     UNIQUE (job_system, board_name)
   );
   `,
+  `
+  ALTER TABLE applications ADD COLUMN next_step TEXT NOT NULL DEFAULT '';
+  ALTER TABLE applications ADD COLUMN next_step_date TEXT NOT NULL DEFAULT '';
+  ALTER TABLE applications ADD COLUMN next_step_time TEXT NOT NULL DEFAULT '';
+  `,
 ];
 
 export type Db = Database.Database;
@@ -84,29 +98,103 @@ export function openDb(path: string): Db {
 
 const SELECT_JOBS = `
   SELECT j.id, j.company, j.role, j.location, j.salary, j.source, j.link,
-         j.description, j.deadline, j.created_at AS createdAt, a.stage
+         j.description, j.deadline, j.created_at AS createdAt, a.stage,
+         COALESCE(a.applied_on, '') AS appliedOn,
+         COALESCE(a.close_reason, '') AS closeReason,
+         a.next_step AS nextStep, a.next_step_date AS nextStepDate, a.next_step_time AS nextStepTime,
+         (SELECT MAX(e.happened_at) FROM events e WHERE e.application_id = a.id) AS lastActivity,
+         (SELECT COUNT(*) FROM contacts c WHERE c.job_id = j.id) AS contactCount
   FROM jobs j JOIN applications a ON a.job_id = j.id`;
 
 export function listJobs(db: Db): Job[] {
-  return db.prepare(`${SELECT_JOBS} ORDER BY j.id DESC`).all() as Job[];
+  return db.prepare(`${SELECT_JOBS} ORDER BY lastActivity DESC, j.id DESC`).all() as Job[];
+}
+
+export function getJob(db: Db, id: number): Job | undefined {
+  return db.prepare(`${SELECT_JOBS} WHERE j.id = ?`).get(id) as Job | undefined;
+}
+
+function addEvent(db: Db, jobId: number, type: string, notes = "") {
+  db.prepare(
+    "INSERT INTO events (application_id, type, notes) SELECT id, ?, ? FROM applications WHERE job_id = ?",
+  ).run(type, notes, jobId);
 }
 
 export function createJob(db: Db, job: Required<NewJob>): Job {
   return db.transaction(() => {
-    const { lastInsertRowid: jobId } = db
+    const { lastInsertRowid } = db
       .prepare(
         `INSERT INTO jobs (company, role, location, salary, source, link, description, deadline)
          VALUES (@company, @role, @location, @salary, @source, @link, @description, @deadline)`,
       )
       .run(job);
-    const { lastInsertRowid: applicationId } = db
-      .prepare("INSERT INTO applications (job_id) VALUES (?)")
-      .run(jobId);
-    db.prepare("INSERT INTO events (application_id, type) VALUES (?, 'saved')").run(applicationId);
-    return db.prepare(`${SELECT_JOBS} WHERE j.id = ?`).get(jobId) as Job;
+    const jobId = Number(lastInsertRowid);
+    db.prepare("INSERT INTO applications (job_id) VALUES (?)").run(jobId);
+    addEvent(db, jobId, "saved");
+    return getJob(db, jobId)!;
+  })();
+}
+
+export function updateJob(db: Db, current: Job, job: Required<NewJob>, status: Status): Job {
+  return db.transaction(() => {
+    db.prepare(
+      `UPDATE jobs SET company = @company, role = @role, location = @location, salary = @salary,
+         source = @source, link = @link, description = @description, deadline = @deadline
+       WHERE id = @id`,
+    ).run({ ...job, id: current.id });
+    db.prepare(
+      `UPDATE applications SET stage = @stage, applied_on = NULLIF(@appliedOn, ''),
+         close_reason = NULLIF(@closeReason, ''), next_step = @nextStep,
+         next_step_date = @nextStepDate, next_step_time = @nextStepTime
+       WHERE job_id = @id`,
+    ).run({ ...status, id: current.id });
+    if (status.stage !== current.stage) addEvent(db, current.id, `stage:${status.stage}`);
+    return getJob(db, current.id)!;
   })();
 }
 
 export function deleteJob(db: Db, id: number): boolean {
   return db.prepare("DELETE FROM jobs WHERE id = ?").run(id).changes > 0;
+}
+
+export function getDetail(db: Db, id: number): JobDetail | undefined {
+  const job = getJob(db, id);
+  if (!job) return undefined;
+  const events = db
+    .prepare(
+      `SELECT e.id, e.type, e.happened_at AS happenedAt, e.notes
+       FROM events e JOIN applications a ON a.id = e.application_id
+       WHERE a.job_id = ? ORDER BY e.happened_at DESC, e.id DESC`,
+    )
+    .all(id) as ActivityEvent[];
+  const contacts = db
+    .prepare("SELECT id, name, relationship FROM contacts WHERE job_id = ? ORDER BY id")
+    .all(id) as Contact[];
+  return { job, events, contacts };
+}
+
+export function addNote(db: Db, jobId: number, notes: string) {
+  addEvent(db, jobId, "note", notes);
+}
+
+// Only user-written notes can be changed; the rest of the timeline is history.
+export function updateNote(db: Db, id: number, notes: string): boolean {
+  return db.prepare("UPDATE events SET notes = ? WHERE id = ? AND type = 'note'").run(notes, id).changes > 0;
+}
+
+export function deleteNote(db: Db, id: number): boolean {
+  return db.prepare("DELETE FROM events WHERE id = ? AND type = 'note'").run(id).changes > 0;
+}
+
+export function addContact(db: Db, job: Job, name: string, relationship: string) {
+  db.prepare("INSERT INTO contacts (job_id, name, company, relationship) VALUES (?, ?, ?, ?)").run(
+    job.id,
+    name,
+    job.company,
+    relationship,
+  );
+}
+
+export function deleteContact(db: Db, id: number): boolean {
+  return db.prepare("DELETE FROM contacts WHERE id = ?").run(id).changes > 0;
 }
